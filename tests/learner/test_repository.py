@@ -1,10 +1,12 @@
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
+from soltura.learner import repository
 from soltura.learner.models import (
     ErrorKind,
     IdentityProvider,
@@ -74,6 +76,26 @@ async def test_a_google_sign_in_keeps_the_latest_email(session: AsyncSession) ->
 
     emails = await session.execute(select(col(LearnerIdentity.email)))
     assert list(emails.scalars()) == ["ana@new.example.com"]
+
+
+async def test_a_sign_in_that_loses_the_race_takes_the_winners_learner(
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    google = IdentityProvider.GOOGLE
+    winner = await get_or_create_learner_by_identity(session, google, "sub-1", "ana@example.com")
+    real_lookup = repository._identity
+    misses = [None]
+
+    async def lookup_that_misses_once(*args: Any) -> LearnerIdentity | None:
+        # The first lookup runs before the winner commits, so it finds nothing.
+        return misses.pop() if misses else await real_lookup(*args)
+
+    monkeypatch.setattr(repository, "_identity", lookup_that_misses_once)
+    loser = await get_or_create_learner_by_identity(session, google, "sub-1", "ana@example.com")
+
+    learners = await session.execute(select(col(Learner.id)))
+    assert loser.id == winner.id
+    assert list(learners.scalars()) == [winner.id]
 
 
 async def test_get_lexemes_by_lemmas_skips_unknown_lemmas(

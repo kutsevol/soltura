@@ -85,7 +85,8 @@ async def get_or_create_learner_by_identity(
         session.add(learner)
         await session.flush()
         # A parallel first sign-in with the same subject waits on the unique constraint here
-        # and then inserts nothing; it drops its own learner and takes the winner's.
+        # and then inserts nothing; it drops its own learner and takes the winner's. The
+        # re-select below sees the winner's row only under READ COMMITTED, the default.
         inserted = await session.execute(
             insert(LearnerIdentity)
             .values(learner_id=learner.id, provider=provider, subject=subject, email=email)
