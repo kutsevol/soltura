@@ -87,6 +87,10 @@ class ErrorKind(StrEnum):
     OTHER = "other"
 
 
+class IdentityProvider(StrEnum):
+    GOOGLE = "google"
+
+
 class StudyStep(StrEnum):
     WARMUP = "warmup"
     READING = "reading"
@@ -133,9 +137,10 @@ def _lexeme_fk() -> Any:
 
 class Learner(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True, description="Learner id")
-    telegram_user_id: int = Field(
-        sa_column=Column(BigInteger, nullable=False, unique=True),
-        description="Telegram user id the learner logs in with",
+    telegram_user_id: int | None = Field(
+        default=None,
+        sa_column=Column(BigInteger, nullable=True, unique=True),
+        description="Telegram user id the learner logs in with; unset for a learner who signs in another way",
     )
     native_language: str = Field(
         default="uk",
@@ -162,6 +167,33 @@ class Learner(SQLModel, table=True):
     )
     created_at: datetime = _created_at()
     updated_at: datetime = _updated_at()
+
+
+class LearnerIdentity(SQLModel, table=True):
+    __tablename__ = "learner_identity"
+    __table_args__ = (UniqueConstraint("provider", "subject"),)
+
+    id: int | None = Field(default=None, primary_key=True, description="Learner identity id")
+    learner_id: int = Field(
+        sa_column=Column(
+            Integer, ForeignKey("learner.id", ondelete="CASCADE"), nullable=False, index=True
+        ),
+        description="Learner the login belongs to",
+    )
+    provider: IdentityProvider = Field(
+        sa_column=_enum_column(IdentityProvider, "identity_provider"),
+        description="Login provider that vouches for the subject",
+    )
+    subject: str = Field(
+        sa_column=Column(String(255), nullable=False),
+        description="Stable account id the provider issues, Google's sub; never the email",
+    )
+    email: str | None = Field(
+        default=None,
+        sa_column=Column(String(320), nullable=True),
+        description="Verified email the provider reported at the last sign-in, for display only",
+    )
+    created_at: datetime = _created_at()
 
 
 class Lexeme(SQLModel, table=True):

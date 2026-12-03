@@ -14,9 +14,11 @@ from soltura.learner.models import (
     ErrorKind,
     ErrorLog,
     GistResult,
+    IdentityProvider,
     JournalEntry,
     KnowledgeType,
     Learner,
+    LearnerIdentity,
     LearnerLexeme,
     Lexeme,
     LexemeOrigin,
@@ -61,6 +63,46 @@ async def get_or_create_learner(session: AsyncSession, telegram_user_id: int) ->
     learner = result.scalar_one()
     await session.commit()
     return learner
+
+
+async def _identity(
+    session: AsyncSession, provider: IdentityProvider, subject: str
+) -> LearnerIdentity | None:
+    result = await session.execute(
+        select(LearnerIdentity).where(
+            col(LearnerIdentity.provider) == provider, col(LearnerIdentity.subject) == subject
+        )
+    )
+    return result.scalar_one_or_none()
+
+
+async def get_or_create_learner_by_identity(
+    session: AsyncSession, provider: IdentityProvider, subject: str, email: str | None
+) -> Learner:
+    identity = await _identity(session, provider, subject)
+    if identity is None:
+        learner = Learner()
+        session.add(learner)
+        await session.flush()
+        # A parallel first sign-in with the same subject waits on the unique constraint here
+        # and then inserts nothing; it drops its own learner and takes the winner's. The
+        # re-select below sees the winner's row only under READ COMMITTED, the default.
+        inserted = await session.execute(
+            insert(LearnerIdentity)
+            .values(learner_id=learner.id, provider=provider, subject=subject, email=email)
+            .on_conflict_do_nothing(index_elements=["provider", "subject"])
+            .returning(col(LearnerIdentity.id))
+        )
+        if inserted.scalar_one_or_none() is None:
+            await session.delete(learner)
+        identity = await _identity(session, provider, subject)
+        if identity is None:
+            raise RuntimeError(f"no {provider} identity for {subject} after inserting it")
+    elif identity.email != email:
+        identity.email = email
+    found = await session.get_one(Learner, identity.learner_id)
+    await session.commit()
+    return found
 
 
 async def get_lexemes_by_lemmas(session: AsyncSession, lemmas: Iterable[str]) -> list[Lexeme]:
