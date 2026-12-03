@@ -7,8 +7,10 @@ from sqlmodel import col, select
 
 from soltura.learner.models import (
     ErrorKind,
+    IdentityProvider,
     KnowledgeType,
     Learner,
+    LearnerIdentity,
     LearnerLexeme,
     Lexeme,
     LexemeOrigin,
@@ -30,6 +32,7 @@ from soltura.learner.repository import (
     get_lemmas_in_rank_window,
     get_lexemes_by_lemmas,
     get_or_create_learner,
+    get_or_create_learner_by_identity,
     get_recent_titles,
     get_vocabulary_bands,
     mark_lemmas_known,
@@ -48,6 +51,29 @@ async def test_get_or_create_learner_returns_the_same_row(session: AsyncSession)
 
     assert first.id is not None
     assert second.id == first.id
+
+
+async def test_a_google_subject_gets_one_learner_and_another_subject_another(
+    session: AsyncSession,
+) -> None:
+    google = IdentityProvider.GOOGLE
+    first = await get_or_create_learner_by_identity(session, google, "sub-1", "ana@example.com")
+    again = await get_or_create_learner_by_identity(session, google, "sub-1", "ana@example.com")
+    other = await get_or_create_learner_by_identity(session, google, "sub-2", "bo@example.com")
+
+    assert first.id is not None
+    assert again.id == first.id
+    assert other.id != first.id
+    assert first.telegram_user_id is None
+
+
+async def test_a_google_sign_in_keeps_the_latest_email(session: AsyncSession) -> None:
+    google = IdentityProvider.GOOGLE
+    await get_or_create_learner_by_identity(session, google, "sub-1", "ana@example.com")
+    await get_or_create_learner_by_identity(session, google, "sub-1", "ana@new.example.com")
+
+    emails = await session.execute(select(col(LearnerIdentity.email)))
+    assert list(emails.scalars()) == ["ana@new.example.com"]
 
 
 async def test_get_lexemes_by_lemmas_skips_unknown_lemmas(
