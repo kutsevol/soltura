@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v0.67.0 (2026-12-10)
+
+### Features
+
+- **learner**: Add the learner identity table ([#104](https://github.com/kutsevol/soltura/pull/104),
+  [`adc98e0`](https://github.com/kutsevol/soltura/commit/adc98e05d7ab6f29b07a249863ae1fd70abf644e))
+
+
 ## v0.66.0 (2026-11-16)
 
 ### Features
