@@ -1,5 +1,6 @@
 from uuid import uuid4
 
+from polyfactory import Use
 from polyfactory.decorators import post_generated
 from polyfactory.factories.sqlalchemy_factory import SQLAlchemyFactory
 
@@ -16,6 +17,9 @@ from soltura.learner.models import (
 class LearnerFactory(SQLAlchemyFactory[Learner]):
     __model__ = Learner
     __set_primary_key__ = False
+
+    # Tests log in as a factory learner through the dev login, which needs a Telegram id.
+    telegram_user_id = Use(lambda: uuid4().int >> 66)
 
 
 class LexemeFactory(SQLAlchemyFactory[Lexeme]):

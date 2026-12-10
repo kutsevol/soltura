@@ -244,3 +244,27 @@ def test_a_word_card_without_a_key_gets_its_lexeme_as_the_key_and_the_key_become
     finally:
         command.downgrade(config, "base")
         command.upgrade(config, "head")
+
+
+def test_learners_survive_the_identity_migration_and_one_without_telegram_blocks_its_undo(
+    database_url: str,
+) -> None:
+    config = _alembic_config(database_url)
+    learners = "SELECT id, telegram_user_id FROM learner ORDER BY id"
+    command.downgrade(config, "0013")
+    try:
+        asyncio.run(_run(database_url, "INSERT INTO learner (id, telegram_user_id) VALUES (1, 1)"))
+
+        command.upgrade(config, "head")
+        command.downgrade(config, "-1")
+        command.upgrade(config, "head")
+        assert asyncio.run(_run(database_url, learners)) == [(1, 1)]
+
+        asyncio.run(_run(database_url, "INSERT INTO learner (id) VALUES (2)"))
+        with pytest.raises(RuntimeError, match="no telegram_user_id"):
+            command.downgrade(config, "-1")
+        assert asyncio.run(_run(database_url, learners)) == [(1, 1), (2, None)]
+    finally:
+        asyncio.run(_run(database_url, "DELETE FROM learner"))
+        command.downgrade(config, "base")
+        command.upgrade(config, "head")
