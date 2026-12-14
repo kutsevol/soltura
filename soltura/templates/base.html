@@ -33,6 +33,7 @@
     {% endif %}
     {% block content %}{% endblock %}
   </main>
+  {% block tabbar %}
   <nav class="tabbar" aria-label="Розділи">
     {% for item in nav %}
       {% set current = request.url.path == item.href or (item.href != "/" and request.url.path.startswith(item.href)) %}
@@ -42,5 +43,6 @@
       </a>
     {% endfor %}
   </nav>
+  {% endblock %}
 </body>
 </html>

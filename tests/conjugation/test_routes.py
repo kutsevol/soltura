@@ -153,7 +153,10 @@ async def test_the_reference_pages_need_a_learner(
 ) -> None:
     monkeypatch.setattr(settings.auth, "dev_telegram_user_id", None)
 
-    assert (await client.get(path)).status_code == 401
+    response = await client.get(path)
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/login"
 
 
 @pytest.mark.parametrize("verb", ["HABLAR", "o%C3%ADr"])

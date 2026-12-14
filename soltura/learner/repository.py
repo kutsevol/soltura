@@ -65,6 +65,10 @@ async def get_or_create_learner(session: AsyncSession, telegram_user_id: int) ->
     return learner
 
 
+async def get_learner(session: AsyncSession, learner_id: int) -> Learner | None:
+    return await session.get(Learner, learner_id)
+
+
 async def _identity(
     session: AsyncSession, provider: IdentityProvider, subject: str
 ) -> LearnerIdentity | None:

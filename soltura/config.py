@@ -57,6 +57,22 @@ class AuthSettings(BaseConfig):
         default=None,
         description="Telegram user id to act as when no Telegram login is present; unset disables dev login",
     )
+    google_client_id: str | None = Field(
+        default=None,
+        description="Client id of the Google OAuth client; unset disables the Google sign-in",
+    )
+    google_client_secret: SecretStr | None = Field(
+        default=None,
+        description="Client secret of the Google OAuth client",
+    )
+    session_secret: SecretStr | None = Field(
+        default=None,
+        description="Key that signs the session cookie; unset means a new key at every start",
+    )
+    session_https_only: bool = Field(
+        default=False,
+        description="Send the session cookie over https only; set it wherever the app is served on https",
+    )
 
 
 class LoggingSettings(BaseConfig):
