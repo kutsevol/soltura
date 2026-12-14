@@ -1,14 +1,19 @@
 import logging
+import secrets
 import sys
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Request
-from fastapi.responses import HTMLResponse
+from fastapi import Depends, FastAPI, Request, status
+from fastapi.exception_handlers import http_exception_handler
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.middleware.sessions import SessionMiddleware
 
+from soltura.auth.routes import router as auth_router
 from soltura.config import settings
 from soltura.conjugation.routes import router as conjugation_router
 from soltura.db import get_session
@@ -26,6 +31,8 @@ from soltura.words.routes import router as words_router
 from soltura.writing.routes import router as journal_router
 
 logger = logging.getLogger(__name__)
+
+SESSION_MAX_AGE = 7 * 24 * 60 * 60
 
 
 class HealthResponse(BaseModel):
@@ -55,11 +62,41 @@ async def llm_unavailable(request: Request, error: Exception) -> HTMLResponse:
     )
 
 
+async def not_logged_in(request: Request, error: Exception) -> Response:
+    if not isinstance(error, StarletteHTTPException):
+        raise error
+    if error.status_code == status.HTTP_401_UNAUTHORIZED:
+        # htmx swaps nothing on a redirect it did not ask for; HX-Redirect makes it load the page.
+        if request.headers.get("HX-Request"):
+            return Response(status_code=error.status_code, headers={"HX-Redirect": "/login"})
+        if request.method == "GET":
+            return RedirectResponse("/login", status_code=status.HTTP_303_SEE_OTHER)
+    return await http_exception_handler(request, error)
+
+
+def session_secret() -> str:
+    secret = settings.auth.session_secret
+    if secret is not None:
+        return secret.get_secret_value()
+    if settings.auth.google_client_id is not None:
+        logger.warning("AUTH_SESSION_SECRET is not set; every restart signs everyone out")
+    return secrets.token_urlsafe(32)
+
+
 def create_app() -> FastAPI:
     configure_logging(settings.logging.level)
     app = FastAPI(title="Soltura", lifespan=lifespan)
     app.add_exception_handler(LLMUnavailableError, llm_unavailable)
+    app.add_exception_handler(StarletteHTTPException, not_logged_in)
+    app.add_middleware(
+        SessionMiddleware,
+        secret_key=session_secret(),
+        max_age=SESSION_MAX_AGE,
+        same_site="lax",
+        https_only=settings.auth.session_https_only,
+    )
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+    app.include_router(auth_router)
     app.include_router(home_router)
     app.include_router(pages_router)
     app.include_router(reading_router)

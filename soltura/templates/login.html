@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+
+{% block title %}Вхід · Soltura{% endblock %}
+{% block heading %}Вхід{% endblock %}
+
+{% block content %}
+  <article class="focus">
+    <h2>Вітаємо в Soltura</h2>
+    <p class="note">Увійдіть, щоб ваші слова, картки й щоденник зберігалися для вас.</p>
+    {% if error %}
+      <p class="error" role="alert">{{ error }}</p>
+    {% endif %}
+    <a href="/auth/google/start" role="button">Увійти через Google</a>
+  </article>
+{% endblock %}
+
+{# A signed-out visitor has nowhere to go but the sign-in. #}
+{% block tabbar %}{% endblock %}
